@@ -79,7 +79,11 @@ func watch(ctx context.Context, deps StreamDeps, key string, payload []byte, han
 		return err
 	}
 	go func() {
-		<-ctx.Done()
+		select {
+		case <-deps.Conn.Done():
+			return
+		case <-ctx.Done():
+		}
 		// Removes THIS consumer only; the exchange is unsubscribed when the
 		// last consumer of the key leaves. ErrConnClosed after Client.Close is
 		// expected and ignored.

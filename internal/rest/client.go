@@ -94,6 +94,8 @@ type Config struct {
 
 // Client — REST transport. Safe for concurrent use.
 type Client struct {
+	life        context.Context
+	cancel      context.CancelFunc
 	cfg         Config
 	httpClient  *http.Client
 	ownsClient  bool
@@ -114,6 +116,7 @@ func NewClient(cfg Config, logger hllog.Logger) *Client {
 		exchangeURL: base + PathExchange,
 		logger:      logger,
 	}
+	client.life, client.cancel = context.WithCancel(context.Background())
 	if cfg.HTTPClient != nil {
 		client.httpClient = cfg.HTTPClient
 		return client
@@ -137,7 +140,11 @@ func NewClient(cfg Config, logger hllog.Logger) *Client {
 
 // Close releases idle connections of the SDK-owned client.
 func (c *Client) Close() {
-	if c == nil || !c.ownsClient {
+	if c == nil {
+		return
+	}
+	c.cancel()
+	if !c.ownsClient {
 		return
 	}
 	c.httpClient.CloseIdleConnections()
@@ -156,6 +163,19 @@ func (c *Client) PostExchange(ctx context.Context, body []byte, meta RequestMeta
 
 // post performs one POST round trip.
 func (c *Client) post(ctx context.Context, fullURL string, path string, body []byte, meta RequestMeta) ([]byte, error) {
+	if c.life.Err() != nil {
+		return nil, hlerr.New(hlerr.ErrorKindNetwork, "rest: client closed", c.life.Err())
+	}
+	// У обычного фонового контекста нет своих значений и сроков.
+	if ctx == context.Background() || ctx == context.TODO() || ctx == c.life {
+		ctx = c.life
+	} else if ctx != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		var stop func() bool = context.AfterFunc(c.life, cancel)
+		defer func() { stop(); cancel() }()
+	}
+
 	var req *http.Request
 	var err error
 	req, err = http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))

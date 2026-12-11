@@ -39,6 +39,7 @@ package signing
 
 import (
 	"errors"
+	"sync"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 )
@@ -66,6 +67,7 @@ type Signature struct {
 // Signer — holder of the signing key. Safe for concurrent use: signing does
 // not mutate the key.
 type Signer struct {
+	mu         sync.RWMutex
 	privateKey *secp256k1.PrivateKey
 	address    Address
 	enabled    bool
@@ -126,7 +128,12 @@ func wipe(b []byte) {
 
 // Enabled reports whether the signer holds a key.
 func (s *Signer) Enabled() bool {
-	return s != nil && s.enabled
+	if s == nil {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.enabled
 }
 
 // Address returns the address derived from the key (zero when disabled).
@@ -150,6 +157,8 @@ func (s *Signer) Close() {
 	if s == nil || s.privateKey == nil {
 		return
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.privateKey.Zero()
 	s.enabled = false
 }
@@ -157,7 +166,12 @@ func (s *Signer) Close() {
 // SignDigest signs a 32-byte digest. Deterministic (RFC 6979), low-S.
 func (s *Signer) SignDigest(digest *[32]byte) (Signature, error) {
 	var out Signature
-	if !s.Enabled() {
+	if s == nil {
+		return out, ErrSignerDisabled
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.enabled {
 		return out, ErrSignerDisabled
 	}
 	// Byte-identical, low-allocation equivalent of ecdsa.SignCompact — see rfc6979.go.

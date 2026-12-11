@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] — 2026-12-11
+
+### Fixed
+- Closing a client during signing, REST requests or WebSocket subscriptions now cancels pending work and safely releases signing keys.
+
 ## [1.0.2] — 2026-10-25
 
 ### Added
