@@ -227,7 +227,7 @@ func (c *Conn) Close() {
 	c.failAllPending(ErrConnClosed)
 }
 
-// Done закрывается при окончательной остановке соединения.
+// Done returns a channel that closes when the connection is permanently closed.
 func (c *Conn) Done() <-chan struct{} { return c.done }
 
 // IsConnected reports whether a live socket exists right now.
@@ -488,8 +488,8 @@ func (c *Conn) connectAndRun(ctx context.Context) (bool, error) {
 		ReadBufferSize:   c.cfg.ReadBufferSize,
 		WriteBufferSize:  c.cfg.WriteBufferSize,
 	}
-	// После TCP connect gorilla ждёт ответа Upgrade до HandshakeTimeout.
-	// Контекст владельца должен прерывать и эту фазу, включая CONNECT прокси.
+	// After dialing TCP, Gorilla waits for the Upgrade response until HandshakeTimeout.
+	// The lifetime context must interrupt the handshake, including proxy CONNECT.
 	var dialerTCP net.Dialer
 	var stopSocketCancel func() bool
 	dialer.NetDialContext = func(dialCtx context.Context, network, addr string) (net.Conn, error) {
@@ -513,8 +513,8 @@ func (c *Conn) connectAndRun(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("dial: %w", err)
 	}
 
-	// Снимок обработчиков снимаем до публикации сокета. Отмена контекста
-	// закрывает TCP даже пока пользовательский обработчик ожидает.
+	// Snapshot the handlers before publishing the socket. Context cancellation
+	// closes the TCP connection even while a user handler is blocked.
 	defer socket.Close()
 	c.mu.RLock()
 	if c.closed {
@@ -533,15 +533,15 @@ func (c *Conn) connectAndRun(ctx context.Context) (bool, error) {
 	}
 	c.mu.RUnlock()
 
-	// Обработчик клиента может сам закрыть соединение или добавить подписку.
+	// A client handler may close the connection or add a subscription.
 	for _, reset := range resets {
 		if ctx.Err() != nil {
 			return true, nil
 		}
 		reset()
 	}
-	// Обработчик мог изменить подписки или закрыть клиент. Только сейчас
-	// снимаем актуальный набор каналов для replay и открываем доступ Post.
+	// A handler may have changed subscriptions or closed the client. Now
+	// snapshot the current channels for replay and make the socket available to Post.
 	c.mu.Lock()
 	if c.closed || ctx.Err() != nil {
 		c.mu.Unlock()
@@ -568,7 +568,7 @@ func (c *Conn) connectAndRun(ctx context.Context) (bool, error) {
 		}
 	}
 
-	// Останавливаем keepalive при выходе из readLoop.
+	// Stop keepalive when readLoop exits.
 	var loopCtx context.Context
 	var stopLoops context.CancelFunc
 	loopCtx, stopLoops = context.WithCancel(ctx)

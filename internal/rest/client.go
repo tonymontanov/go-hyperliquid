@@ -166,7 +166,7 @@ func (c *Client) post(ctx context.Context, fullURL string, path string, body []b
 	if c.life.Err() != nil {
 		return nil, hlerr.New(hlerr.ErrorKindNetwork, "rest: client closed", c.life.Err())
 	}
-	// У обычного фонового контекста нет своих значений и сроков.
+	// context.Background carries no values or deadline.
 	if ctx == context.Background() || ctx == context.TODO() || ctx == c.life {
 		ctx = c.life
 	} else if ctx != nil {

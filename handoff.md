@@ -155,7 +155,7 @@ deviation from the sibling SDKs' `client.Swap().(*swap.Client)`).
   on arm64/Go 1.25, 16 on amd64/Go 1.24 instead of 29 — the rest are inside
   decred's math/big inverse; the relative advantage is pinned by
   `TestSignDigestAllocationBudget`, differential test vs `ecdsa.SignCompact`).
-- M6 desk connector — see the core's `handoff.md` («🔧 В работе (22.09.2026)»).
+- M6 desk connector — see the 2026-09-22 entry in the core's `handoff.md`.
 
 Benchmarks (Apple M4 Pro): msgpack 47 ns / JSON 43 ns / digest 0.75 µs / nonce
 31 ns / Fixed wire 13 ns — all 0 allocs; ECDSA sign 20.8 µs, 12 allocs
